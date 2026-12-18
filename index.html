@@ -39,10 +39,10 @@
           <label><input type="checkbox" value="piano"><span class="instrument-dot piano"></span>钢琴（实验）</label>
           <label><input type="checkbox" value="guitar"><span class="instrument-dot guitar"></span>吉他（实验）</label>
         </div>
-        <div class="field-label">识别精度</div>
-        <select id="quality"><option value="standard">标准 · 更快</option><option value="high">高精度 · 更慢</option></select>
+        <div class="field-label">节奏处理</div>
+        <select id="quality"><option value="performance">保留原演奏节奏</option><option value="quantized">对齐检测到的节拍</option></select>
         <button class="primary-button" id="transcribeBtn" disabled><span>✦</span> 开始 AI 扒谱 <span class="button-arrow">→</span></button>
-        <p class="notice" id="apiNotice">当前版本已支持本地导入与试听。云端 AI 识别服务尚未连接。</p>
+        <p class="notice" id="apiNotice">先估算费用，再确认启动 AI 扒谱。</p>
       </aside>
       <section class="panel editor-panel">
         <div class="panel-heading editor-heading"><div><p class="eyebrow">ARRANGEMENT</p><h2>多轨工作区</h2></div><div class="view-switch"><button class="active" data-view="staff">五线谱</button><button data-view="number">简谱</button></div></div>
