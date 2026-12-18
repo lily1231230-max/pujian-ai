@@ -1,5 +1,5 @@
 const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
-const ALLOWED_EXTENSIONS = /\\.(mp3|wav|m4a|flac|ogg|aac|aiff?)$/i;
+const ALLOWED_EXTENSIONS = /\.(mp3|wav|m4a|flac|ogg|aac|aiff?)$/i;
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
