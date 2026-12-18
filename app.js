@@ -1,36 +1,38 @@
 const $ = (id) => document.getElementById(id);
 const audio = $("audioPlayer");
-const fileInput = $("audioFile");
 let audioUrl = null;
 let audioBuffer = null;
 let sourceFile = null;
 let installPrompt = null;
-const palette = {vocals:"#d49cff",drums:"#ffb77c",bass:"#83c9ff",other:"#9bdfb5",piano:"#e7d68b",guitar:"#ff8f9c"};
-const labels = {vocals:"人声",drums:"鼓组",bass:"贝斯",other:"其他乐器",piano:"钢琴",guitar:"吉他"};
+let pendingQuote = null;
+let activeJobId = null;
+let pollTimer = null;
+let lastResult = null;
+const palette = ["#d49cff","#ffb77c","#83c9ff","#9bdfb5","#e7d68b","#ff8f9c","#a6a8ff"];
 function formatTime(seconds){if(!Number.isFinite(seconds))return "00:00";const m=Math.floor(seconds/60),s=Math.floor(seconds%60);return String(m).padStart(2,"0")+":"+String(s).padStart(2,"0")}
+function setNotice(message){$("apiNotice").textContent=message}
 function loadFile(file){
   if(!file)return;
   if(!file.type.startsWith("audio/")&&!/\.(mp3|wav|m4a|flac|ogg|aac|aiff?)$/i.test(file.name)){alert("请选择 MP3、WAV、M4A、FLAC、OGG、AAC 或 AIFF 音频文件。");return}
   if(file.size>25*1024*1024){alert("当前版本单个音频文件限制为 25 MB。");return}
   if(audioUrl)URL.revokeObjectURL(audioUrl);
-  sourceFile=file;
+  sourceFile=file;pendingQuote=null;lastResult=null;
   audioUrl=URL.createObjectURL(file);audio.src=audioUrl;
   $("fileName").textContent=file.name;
   $("fileMeta").textContent=(file.size/1024/1024).toFixed(1)+" MB · 本地文件";
   $("transcribeBtn").disabled=false;
+  $("transcribeBtn").innerHTML='<span>✦</span> 估算识别费用 <span class="button-arrow">→</span>';
+  $("exportMidi").disabled=true;$("exportPdf").disabled=true;
   $("emptyState").hidden=true;$("trackArea").hidden=false;
-  $("apiNotice").textContent="音频已载入本地工作区。点击“开始 AI 扒谱”后，文件将上传至谱见 AI 服务端；只有配置识别服务后才会转发给 AI 引擎。";
+  setNotice("音频已载入。先估算费用；确认后才会上传并启动付费识别。");
   $("durationLabel").textContent="读取时长中…";
-  audio.onloadedmetadata=()=>{$("durationLabel").textContent=formatTime(audio.duration);drawWaveform()};
   $("tracks").innerHTML="";
-  selectedInstruments().forEach(key=>addTrack(key));
+  audio.onloadedmetadata=()=>{$("durationLabel").textContent=formatTime(audio.duration);drawWaveform()};
   drawWaveform();
   const reader=new FileReader();
   reader.onload=async()=>{try{const ctx=new (window.AudioContext||window.webkitAudioContext)();audioBuffer=await ctx.decodeAudioData(reader.result.slice(0));drawWaveform();ctx.close()}catch(e){audioBuffer=null}};
   reader.readAsArrayBuffer(file);
 }
-function selectedInstruments(){return [...document.querySelectorAll(".instrument-list input:checked")].map(x=>x.value)}
-function addTrack(key){const row=document.createElement("div");row.className="track-row";row.innerHTML='<span class="track-name"></span><div class="track-bar"></div>';row.querySelector(".track-name").textContent=labels[key];row.querySelector(".track-bar").style.setProperty("--track-color",palette[key]);$("tracks").appendChild(row)}
 function drawWaveform(){
  const canvas=$("waveform"),ctx=canvas.getContext("2d"),w=canvas.clientWidth||600,h=116,dpr=window.devicePixelRatio||1;
  canvas.width=w*dpr;canvas.height=h*dpr;ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);
@@ -41,25 +43,90 @@ function drawWaveform(){
 }
 $("audioFile").addEventListener("change",e=>loadFile(e.target.files[0]));
 const drop=$("dropzone");drop.addEventListener("dragover",e=>{e.preventDefault();drop.classList.add("dragover")});drop.addEventListener("dragleave",()=>drop.classList.remove("dragover"));drop.addEventListener("drop",e=>{e.preventDefault();drop.classList.remove("dragover");loadFile(e.dataTransfer.files[0])});
-document.querySelectorAll(".instrument-list input").forEach(input=>input.addEventListener("change",()=>{if(!$("trackArea").hidden){$("tracks").innerHTML="";selectedInstruments().forEach(addTrack)}}));
 document.querySelectorAll(".view-switch button").forEach(button=>button.addEventListener("click",()=>{document.querySelectorAll(".view-switch button").forEach(b=>b.classList.toggle("active",b===button));$("scoreTitle").textContent=button.dataset.view==="number"?"简谱预览":"五线谱预览"}));
+async function estimateCost(){
+  if(!sourceFile||!Number.isFinite(audio.duration)||!audio.duration)throw new Error("音频时长尚未读取完成，请稍候。");
+  const durationMs=Math.round(audio.duration*1000);
+  const response=await fetch("/api/preflight?duration_ms="+durationMs);
+  const data=await response.json().catch(()=>({error:"费用估算服务返回了无效响应。"}));
+  if(!response.ok)throw new Error(data.error||"无法估算识别费用。");
+  pendingQuote=data;
+  const cost=Number(data.credits||data.credits_required||0);
+  setNotice("预计消耗 "+cost.toLocaleString()+" credits。估算不扣费；点击按钮再次确认后才会启动识别。");
+  $("transcribeBtn").innerHTML='<span>✦</span> 确认开始（约 '+cost.toLocaleString()+' 积分） <span class="button-arrow">→</span>';
+}
+function showResult(result){
+  lastResult=result;
+  const notes=result.notes||[];
+  const groups=new Map();
+  for(const note of notes){const key=note.instrument||"其他";groups.set(key,(groups.get(key)||0)+1)}
+  $("tracks").innerHTML="";
+  [...groups.entries()].forEach(([name,count],i)=>{
+    const row=document.createElement("div");row.className="track-row";
+    const label=document.createElement("span");label.className="track-name";label.textContent=name+" · "+count+" 音符";
+    const bar=document.createElement("div");bar.className="track-bar";bar.style.setProperty("--track-color",palette[i%palette.length]);
+    row.append(label,bar);$("tracks").appendChild(row);
+  });
+  $("scoreTitle").textContent="AI 识别完成 · "+notes.length+" 个音符";
+  $("scorePlaceholder").querySelector("span").textContent="已识别 "+notes.length+" 个音符，"+groups.size+" 个声部。五线谱/简谱排版渲染将在下一阶段完善。";
+  $("scorePlaceholder").style.height="125px";
+  $("exportMidi").disabled=!result.midi_url;
+  $("exportPdf").disabled=!(result.score_bundle_url||(result.score_pdfs||[]).length);
+  let xml=$("exportMusicXml");if(!xml){xml=document.createElement("button");xml.id="exportMusicXml";xml.className="secondary-button";xml.textContent="导出 MusicXML";$("exportMidi").parentElement.appendChild(xml)}
+  xml.disabled=!result.musicxml_url;xml.onclick=()=>{if(result.musicxml_url)window.open(result.musicxml_url,"_blank","noopener")};
+  $("exportMidi").onclick=()=>{if(result.midi_url)window.open(result.midi_url,"_blank","noopener")};
+  $("exportPdf").onclick=()=>{const target=result.score_bundle_url||(result.score_pdfs||[])[0]?.url;if(target)window.open(target,"_blank","noopener")};
+}
+async function pollJob(jobId){
+  activeJobId=jobId;
+  const poll=async()=>{
+    try{
+      const response=await fetch("/api/jobs/"+encodeURIComponent(jobId));
+      const data=await response.json().catch(()=>({error:"读取进度失败。"}));
+      if(!response.ok)throw new Error(data.error||"读取扒谱进度失败。");
+      if(data.status==="succeeded"){
+        clearTimeout(pollTimer);activeJobId=null;
+        showResult(data.result||{});
+        setNotice("AI 扒谱完成。MIDI、MusicXML 和可用的 PDF 已准备好下载。");
+        $("transcribeBtn").disabled=false;$("transcribeBtn").innerHTML='<span>✦</span> 重新估算费用 <span class="button-arrow">→</span>';
+        return;
+      }
+      if(data.status==="errored"||data.status==="failed"){
+        clearTimeout(pollTimer);activeJobId=null;
+        throw new Error(data.error?.message||data.message||"AI 识别失败，请检查音频后重试。");
+      }
+      const percent=Number(data.progress_percent||0);
+      const count=Number(data.note_count||0);
+      setNotice("AI 正在识别… "+percent+"% · 已发现 "+count+" 个音符。");
+      pollTimer=setTimeout(poll,2500);
+    }catch(error){
+      clearTimeout(pollTimer);activeJobId=null;
+      setNotice(error.message||"识别过程中出现错误。");
+      $("transcribeBtn").disabled=false;$("transcribeBtn").innerHTML='<span>✦</span> 重新估算费用 <span class="button-arrow">→</span>';
+    }
+  };
+  await poll();
+}
 $("transcribeBtn").addEventListener("click",async()=>{
   if(!sourceFile)return;
-  const button=$("transcribeBtn"),notice=$("apiNotice");
-  button.disabled=true;button.textContent="正在提交音频…";
-  notice.textContent="正在将音频安全提交到谱见 AI 服务端，请稍候。";
-  const form=new FormData();
-  form.set("audio",sourceFile,sourceFile.name);
-  form.set("quality",$("quality").value);
-  form.set("instruments",JSON.stringify(selectedInstruments()));
+  const button=$("transcribeBtn");
+  button.disabled=true;
   try{
-    const response=await fetch("/api/transcribe",{method:"POST",body:form});
+    if(!pendingQuote){button.textContent="正在估算…";await estimateCost();button.disabled=false;return}
+    button.textContent="正在上传并启动 AI…";
+    setNotice("正在上传音频到 Mirelo 并创建识别任务。");
+    const form=new FormData();form.set("audio",sourceFile,sourceFile.name);form.set("timing",$("quality").value);
+    const response=await fetch("/api/transcribe",{method:"POST",headers:{"Idempotency-Key":crypto.randomUUID()},body:form});
     const data=await response.json().catch(()=>({error:"服务端返回了无法解析的响应。"}));
-    if(!response.ok)throw new Error(data.error||("识别请求失败（"+response.status+"）。"));
-    notice.textContent=data.message||"识别任务已提交。"+(data.job_id?" 任务编号："+data.job_id:"");
-    if(data.status==="completed"||data.result){$("scoreTitle").textContent="AI 识别结果已返回";$("scorePlaceholder").querySelector("span").textContent="识别结果已返回，下一步接入音符与乐谱渲染。"}
-  }catch(error){notice.textContent=error.message||"提交失败，请稍后重试。"}
-  finally{button.disabled=false;button.innerHTML='<span>✦</span> 开始 AI 扒谱 <span class="button-arrow">→</span>'}
+    if(!response.ok)throw new Error(data.error||"无法启动 AI 扒谱。");
+    pendingQuote=null;
+    setNotice("任务已创建，正在等待 AI 识别…");
+    button.textContent="正在识别…";
+    await pollJob(data.job_id);
+  }catch(error){
+    setNotice(error.message||"提交失败，请稍后重试。");
+    button.disabled=false;button.innerHTML='<span>✦</span> 重新估算费用 <span class="button-arrow">→</span>';
+  }
 });
 $("zoomIn").addEventListener("click",()=>{$("scorePlaceholder").style.height=Math.min(260,$("scorePlaceholder").offsetHeight+20)+"px"});
 $("zoomOut").addEventListener("click",()=>{$("scorePlaceholder").style.height=Math.max(85,$("scorePlaceholder").offsetHeight-20)+"px"});
