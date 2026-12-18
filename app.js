@@ -3,20 +3,23 @@ const audio = $("audioPlayer");
 const fileInput = $("audioFile");
 let audioUrl = null;
 let audioBuffer = null;
+let sourceFile = null;
 let installPrompt = null;
 const palette = {vocals:"#d49cff",drums:"#ffb77c",bass:"#83c9ff",other:"#9bdfb5",piano:"#e7d68b",guitar:"#ff8f9c"};
 const labels = {vocals:"人声",drums:"鼓组",bass:"贝斯",other:"其他乐器",piano:"钢琴",guitar:"吉他"};
 function formatTime(seconds){if(!Number.isFinite(seconds))return "00:00";const m=Math.floor(seconds/60),s=Math.floor(seconds%60);return String(m).padStart(2,"0")+":"+String(s).padStart(2,"0")}
 function loadFile(file){
   if(!file)return;
-  if(!file.type.startsWith("audio/")&&!/\.(mp3|wav|m4a|flac|ogg)$/i.test(file.name)){alert("请选择 MP3、WAV、M4A、FLAC 或 OGG 音频文件。");return}
+  if(!file.type.startsWith("audio/")&&!/\.(mp3|wav|m4a|flac|ogg|aac|aiff?)$/i.test(file.name)){alert("请选择 MP3、WAV、M4A、FLAC、OGG、AAC 或 AIFF 音频文件。");return}
+  if(file.size>25*1024*1024){alert("当前版本单个音频文件限制为 25 MB。");return}
   if(audioUrl)URL.revokeObjectURL(audioUrl);
+  sourceFile=file;
   audioUrl=URL.createObjectURL(file);audio.src=audioUrl;
   $("fileName").textContent=file.name;
   $("fileMeta").textContent=(file.size/1024/1024).toFixed(1)+" MB · 本地文件";
   $("transcribeBtn").disabled=false;
   $("emptyState").hidden=true;$("trackArea").hidden=false;
-  $("apiNotice").textContent="音频已载入本地工作区。云端 AI 识别服务尚未连接，当前可试听和查看波形。";
+  $("apiNotice").textContent="音频已载入本地工作区。点击“开始 AI 扒谱”后，文件将上传至谱见 AI 服务端；只有配置识别服务后才会转发给 AI 引擎。";
   $("durationLabel").textContent="读取时长中…";
   audio.onloadedmetadata=()=>{$("durationLabel").textContent=formatTime(audio.duration);drawWaveform()};
   $("tracks").innerHTML="";
@@ -40,7 +43,24 @@ $("audioFile").addEventListener("change",e=>loadFile(e.target.files[0]));
 const drop=$("dropzone");drop.addEventListener("dragover",e=>{e.preventDefault();drop.classList.add("dragover")});drop.addEventListener("dragleave",()=>drop.classList.remove("dragover"));drop.addEventListener("drop",e=>{e.preventDefault();drop.classList.remove("dragover");loadFile(e.dataTransfer.files[0])});
 document.querySelectorAll(".instrument-list input").forEach(input=>input.addEventListener("change",()=>{if(!$("trackArea").hidden){$("tracks").innerHTML="";selectedInstruments().forEach(addTrack)}}));
 document.querySelectorAll(".view-switch button").forEach(button=>button.addEventListener("click",()=>{document.querySelectorAll(".view-switch button").forEach(b=>b.classList.toggle("active",b===button));$("scoreTitle").textContent=button.dataset.view==="number"?"简谱预览":"五线谱预览"}));
-$("transcribeBtn").addEventListener("click",()=>{const notice=$("apiNotice");notice.textContent="尚未连接云端 AI 扒谱引擎。当前音频只在你的设备本地播放，不会被上传。下一阶段接入后，这里会显示分轨和音符识别进度。";notice.scrollIntoView({behavior:"smooth",block:"nearest"})});
+$("transcribeBtn").addEventListener("click",async()=>{
+  if(!sourceFile)return;
+  const button=$("transcribeBtn"),notice=$("apiNotice");
+  button.disabled=true;button.textContent="正在提交音频…";
+  notice.textContent="正在将音频安全提交到谱见 AI 服务端，请稍候。";
+  const form=new FormData();
+  form.set("audio",sourceFile,sourceFile.name);
+  form.set("quality",$("quality").value);
+  form.set("instruments",JSON.stringify(selectedInstruments()));
+  try{
+    const response=await fetch("/api/transcribe",{method:"POST",body:form});
+    const data=await response.json().catch(()=>({error:"服务端返回了无法解析的响应。"}));
+    if(!response.ok)throw new Error(data.error||("识别请求失败（"+response.status+"）。"));
+    notice.textContent=data.message||"识别任务已提交。"+(data.job_id?" 任务编号："+data.job_id:"");
+    if(data.status==="completed"||data.result){$("scoreTitle").textContent="AI 识别结果已返回";$("scorePlaceholder").querySelector("span").textContent="识别结果已返回，下一步接入音符与乐谱渲染。"}
+  }catch(error){notice.textContent=error.message||"提交失败，请稍后重试。"}
+  finally{button.disabled=false;button.innerHTML='<span>✦</span> 开始 AI 扒谱 <span class="button-arrow">→</span>'}
+});
 $("zoomIn").addEventListener("click",()=>{$("scorePlaceholder").style.height=Math.min(260,$("scorePlaceholder").offsetHeight+20)+"px"});
 $("zoomOut").addEventListener("click",()=>{$("scorePlaceholder").style.height=Math.max(85,$("scorePlaceholder").offsetHeight-20)+"px"});
 window.addEventListener("resize",()=>{if(!$("trackArea").hidden)drawWaveform()});
