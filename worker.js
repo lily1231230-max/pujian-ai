@@ -64,7 +64,7 @@ export default {
       const ticketResponse = await mireloFetch("/v2/assets", env, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ filename: audio.name, content_type: audio.type || "audio/mpeg" }),
+        body: JSON.stringify({ content_type: audio.type || "audio/mpeg" }),
       });
       const ticket = await readJson(ticketResponse);
       if (!ticketResponse.ok) return json({ error: apiError(ticket, "创建 Mirelo 音频上传任务失败。"), details: ticket.error }, ticketResponse.status);
