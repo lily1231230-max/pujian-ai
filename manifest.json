@@ -1,0 +1,11 @@
+{
+  "name": "谱见 AI · 音乐扒谱工作台",
+  "short_name": "谱见 AI",
+  "description": "音乐识别与多轨扒谱工作台",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#10131b",
+  "theme_color": "#10131b",
+  "lang": "zh-CN",
+  "icons": []
+}
