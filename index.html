@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#10131b">
+<meta name="description" content="谱见 AI：音乐识别与多轨扒谱工作台">
+<link rel="manifest" href="/manifest.json">
+<link rel="stylesheet" href="/app.css">
+<title>谱见 AI · 音乐扒谱工作台</title>
+</head>
+<body>
+<div class="app-shell">
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="谱见 AI 首页"><span class="brand-mark">谱</span><span><strong>谱见 AI</strong><small>MUSIC TRANSCRIPTION STUDIO</small></span></a>
+    <div class="top-actions"><span class="status-dot"></span><span class="status-text">本地工作区</span><button class="icon-button" id="installBtn" hidden>安装 App</button></div>
+  </header>
+  <main>
+    <section class="welcome">
+      <div><p class="eyebrow">AI MUSIC WORKSPACE</p><h1>让每一段旋律，<em>都有谱可循。</em></h1><p class="subhead">导入音频，整理声部，逐步生成可编辑乐谱。</p></div>
+      <div class="welcome-note"><span>01</span><span>IMPORT · LISTEN · TRANSCRIBE</span></div>
+    </section>
+    <section class="workspace-grid">
+      <aside class="panel source-panel">
+        <div class="panel-heading"><div><p class="eyebrow">SOURCE</p><h2>导入音源</h2></div><span class="step-tag">STEP 01</span></div>
+        <label class="dropzone" id="dropzone" for="audioFile">
+          <span class="upload-icon">↑</span><strong>拖放音频到这里</strong><span>或点击选择本地文件</span><small>MP3 · WAV · M4A · FLAC · OGG</small>
+        </label>
+        <input id="audioFile" type="file" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg" hidden>
+        <div class="file-info" id="fileInfo"><span class="file-icon">♫</span><div><strong id="fileName">尚未导入音频</strong><small id="fileMeta">选择一首歌曲开始</small></div></div>
+        <audio id="audioPlayer" controls></audio>
+        <div class="divider"></div>
+        <div class="field-label">声部关注</div>
+        <div class="instrument-list">
+          <label><input type="checkbox" value="vocals" checked><span class="instrument-dot vocal"></span>人声</label>
+          <label><input type="checkbox" value="drums" checked><span class="instrument-dot drums"></span>鼓组</label>
+          <label><input type="checkbox" value="bass" checked><span class="instrument-dot bass"></span>贝斯</label>
+          <label><input type="checkbox" value="other" checked><span class="instrument-dot other"></span>其他乐器</label>
+          <label><input type="checkbox" value="piano"><span class="instrument-dot piano"></span>钢琴（实验）</label>
+          <label><input type="checkbox" value="guitar"><span class="instrument-dot guitar"></span>吉他（实验）</label>
+        </div>
+        <div class="field-label">识别精度</div>
+        <select id="quality"><option value="standard">标准 · 更快</option><option value="high">高精度 · 更慢</option></select>
+        <button class="primary-button" id="transcribeBtn" disabled><span>✦</span> 开始 AI 扒谱 <span class="button-arrow">→</span></button>
+        <p class="notice" id="apiNotice">当前版本已支持本地导入与试听。云端 AI 识别服务尚未连接。</p>
+      </aside>
+      <section class="panel editor-panel">
+        <div class="panel-heading editor-heading"><div><p class="eyebrow">ARRANGEMENT</p><h2>多轨工作区</h2></div><div class="view-switch"><button class="active" data-view="staff">五线谱</button><button data-view="number">简谱</button></div></div>
+        <div class="empty-state" id="emptyState"><div class="music-orbit"><span>♪</span><i></i><b></b></div><h3>等待你的第一首歌曲</h3><p>导入音频后，这里将展示波形、声部和乐谱。</p></div>
+        <div class="track-area" id="trackArea" hidden>
+          <div class="wave-header"><span>音频波形预览</span><span id="durationLabel">00:00</span></div>
+          <canvas id="waveform" height="116"></canvas>
+          <div class="track-header"><span>声部轨道</span><span>本地预览</span></div>
+          <div id="tracks"></div>
+          <div class="score-header"><div><strong id="scoreTitle">乐谱预览</strong><small>尚未进行 AI 音符识别</small></div><div class="score-tools"><button id="zoomOut">−</button><button id="zoomIn">＋</button></div></div>
+          <div class="score-placeholder" id="scorePlaceholder"><div class="staff-lines"></div><span>音符识别完成后将在此显示乐谱</span></div>
+        </div>
+        <div class="editor-footer"><span><i class="tiny-dot"></i> 自动保存到当前浏览器（仅本地）</span><div><button class="secondary-button" id="exportMidi" disabled>导出 MIDI</button><button class="secondary-button" id="exportPdf" disabled>导出 PDF</button></div></div>
+      </section>
+    </section>
+    <section class="bottom-strip"><div><span class="strip-icon">◎</span><div><strong>你的音乐，你的谱</strong><small>项目文件保留在当前设备，后续可接入云端账户同步。</small></div></div><span class="version">PREVIEW 0.1.0</span></section>
+  </main>
+  <footer>谱见 AI <span>·</span> 把声音变成可以编辑的音乐</footer>
+</div>
+<script src="/app.js"></script>
+</body>
+</html>
